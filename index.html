@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        .btn-select {
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+            cursor: pointer;
+        }
+
+        .btn-select:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .btn-select.active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            ring: 2px;
+        }
+
+        .tech-toggle {
+            opacity: 0.5;
+            filter: grayscale(100%);
+            transition: all 0.3s;
+        }
+
+        .tech-toggle.active {
+            opacity: 1;
+            filter: grayscale(0%);
+            transform: scale(1.05);
+        }
+
+        .progress-bar-bg {
+            background-color: #e5e7eb;
+            border-radius: 9999px;
+            height: 8px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            border-radius: 9999px;
+            transition: width 1s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.5s;
+        }
+
+        /* Animación de entrada */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .animate-row {
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        .score-badge {
+            font-size: 0.75rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 12px;
+        }
+
+        .score-high {
+            color: #166534;
+            background: #dcfce7;
+        }
+
+        .score-mid {
+            color: #854d0e;
+            background: #fef9c3;
+        }
+
+        .score-low {
+            color: #991b1b;
+            background: #fee2e2;
+        }
+
+        /* Modal Styles */
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+        }
+
+        .modal-content {
+            transform: scale(0.95);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .modal-open .modal-content {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        /* Dashboard Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Reset Animation */
+        @keyframes resetFlash {
+            0% {
+                opacity: 1;
+                filter: blur(0);
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.8;
+                filter: blur(1px);
+                transform: scale(0.995);
+            }
+
+            100% {
+                opacity: 1;
+                filter: blur(0);
+                transform: scale(1);
+            }
+        }
+
+        .animate-reset {
+            animation: resetFlash 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+
+<body class="bg-slate-100 h-screen w-screen overflow-hidden font-sans text-slate-800 text-xs">
+
+    <div id="dashboard-container" class="flex flex-col h-full w-full bg-slate-50">
+        <!-- Header -->
+        <header class="bg-blue-900 text-white px-6 py-3 flex justify-between items-center shadow-md shrink-0 z-20">
+            <div class="flex items-center gap-6">
+                <h1 class="text-xl font-bold tracking-tight">HydroStack <span
+                        class="text-blue-300 font-light">Pro</span></h1>
+                <div class="h-6 w-px bg-blue-700"></div>
+                <div class="flex gap-2">
+                    <button onclick="resetDashboard()"
+                        class="bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded text-xs font-bold transition-colors flex items-center gap-2 text-blue-100 hover:text-white">🔄
+                        Reiniciar</button>
+                    <button onclick="exportarDashboard()"
+                        class="bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded text-xs font-bold transition-colors flex items-center gap-2">📸
+                        Exportar</button>
+                    <button onclick="openComparisonModal()"
+                        class="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded text-xs font-bold transition-colors flex items-center gap-2 shadow-sm border border-blue-500">⚔️
+                        Comparar</button>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 bg-blue-800/50 px-4 py-1 rounded-lg border border-blue-700">
+                <span class="text-[10px] uppercase tracking-widest font-bold text-blue-200">Score Global</span>
+                <span id="global-score" class="text-lg font-bold text-white">0</span>
+            </div>
+        </header>
+
+        <div class="flex flex-1 overflow-hidden">
+            <!-- Sidebar Controls -->
+            <aside class="w-72 bg-white border-r border-slate-200 flex flex-col shadow-lg z-10 shrink-0">
+                <div class="p-4 overflow-y-auto flex-1 space-y-6">
+                    <!-- Origin -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">1.
+                            Origen del Agua</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="setScenario('origen', 'rio')" id="btn-rio"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🌊</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Río</div>
+                            </button>
+                            <button onclick="setScenario('origen', 'pozo')" id="btn-pozo"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🕳️</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Pozo</div>
+                            </button>
+                            <button onclick="setScenario('origen', 'lluvia')" id="btn-lluvia"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🌧️</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Lluvia</div>
+                            </button>
+                            <button onclick="setScenario('origen', 'mar')" id="btn-mar"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🏝️</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Mar</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- User -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">2.
+                            Usuario / Proyecto</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="setScenario('usuario', 'rural')" id="btn-rural"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🏡</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Rural</div>
+                            </button>
+                            <button onclick="setScenario('usuario', 'municipal')" id="btn-municipal"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🏘️</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Municipal</div>
+                            </button>
+                            <button onclick="setScenario('usuario', 'residencial')" id="btn-residencial"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🏢</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Residencial</div>
+                            </button>
+                            <button onclick="setScenario('usuario', 'industria')" id="btn-industria"
+                                class="btn-select p-2 rounded-lg bg-slate-50 border border-slate-100 text-center group">
+                                <div class="text-xl mb-1 group-hover:scale-110 transition-transform">🏭</div>
+                                <div class="text-[10px] font-bold text-slate-600 leading-tight">Industria</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Flow -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">3.
+                            Caudal (L/s)</label>
+                        <div class="relative">
+                            <input type="number" id="caudal" value="10" min="0.1" step="0.1" oninput="render()"
+                                class="w-full p-3 text-xl font-black text-blue-600 border border-slate-200 rounded-xl text-center focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50">
+                            <div class="text-[9px] text-center text-slate-400 mt-1">Litros por Segundo</div>
+                        </div>
+                    </div>
+
+                    <!-- Tech Toggles -->
+                    <div class="pt-4 border-t border-slate-100">
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Filtros
+                            Activos</label>
+                        <div class="flex flex-wrap gap-2" id="tech-toggles">
+                            <!-- Dynamic -->
+                        </div>
+                    </div>
+
+                    <!-- Run Button -->
+                    <div class="pt-4 mt-auto">
+                        <button onclick="render()"
+                            class="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-blue-200 transition-all transform active:scale-95 flex items-center justify-center gap-2 group">
+                            <span class="group-hover:animate-pulse">🚀</span> Ejecutar Análisis
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content -->
+            <main class="flex-1 flex flex-col p-4 gap-4 overflow-hidden bg-slate-50/50">
+                <!-- Top Cards -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 shrink-0 h-auto lg:h-32">
+                    <!-- Recommendation -->
+                    <div id="banner-recomendacion"
+                        class="col-span-1 bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-center relative overflow-hidden group">
+                        <div
+                            class="absolute right-0 top-0 h-full w-1/2 bg-gradient-to-l from-slate-50 to-transparent pointer-events-none">
+                        </div>
+                        <div class="flex items-center gap-4 relative z-10">
+                            <div class="bg-blue-50 p-3 rounded-full text-2xl" id="icon-rec">💡</div>
+                            <div>
+                                <p class="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-0.5">
+                                    Recomendación</p>
+                                <h3 id="tech-nombre" class="text-lg font-black text-slate-800 leading-tight">---</h3>
+                                <p id="tech-reason" class="text-[10px] text-slate-500 mt-1 italic leading-tight">
+                                    Configura las opciones para iniciar el análisis.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Expert Tip -->
+                    <div
+                        class="col-span-1 lg:col-span-2 bg-amber-50 p-4 rounded-xl border border-amber-200 shadow-sm flex gap-3 items-start overflow-y-auto">
+                        <span class="text-xl mt-0.5">🎓</span>
+                        <div>
+                            <span class="font-bold text-amber-800 text-[10px] uppercase block mb-1">Análisis
+                                Técnico</span>
+                            <p id="expert-tip-text" class="text-xs text-slate-700 leading-relaxed">Cargando...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Table -->
+                <div class="flex-1 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+                    <div class="p-3 border-b border-slate-100 bg-slate-50 flex justify-between items-center shrink-0">
+                        <h3 class="font-bold text-slate-500 text-xs uppercase tracking-wider">Matriz de Decisión</h3>
+                    </div>
+                    <div class="overflow-auto flex-1 p-0">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-white sticky top-0 z-10 shadow-sm">
+                                <tr id="header-row" class="text-xs text-slate-500 border-b border-slate-100">
+                                    <th class="p-3 font-bold bg-slate-50 w-1/4">Criterio</th>
+                                    <!-- Headers dinámicos -->
+                                </tr>
+                            </thead>
+                            <tbody id="cuerpo-tabla" class="text-sm divide-y divide-slate-50">
+                                <!-- Filas dinámicas -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Modals remain the same structure but ensure z-index is high enough -->
+    <div id="tech-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center modal-backdrop"
+        onclick="closeModal(event)">
+        <!-- ... existing modal content ... -->
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-0 overflow-hidden modal-content m-4"
+            onclick="event.stopPropagation()">
+            <div id="modal-header" class="p-6 text-white bg-blue-600">
+                <h3 id="modal-title" class="text-2xl font-bold">Título Tecnología</h3>
+                <p class="text-blue-100 text-sm mt-1">Ficha Técnica Resumida</p>
+            </div>
+            <div class="p-6 space-y-4">
+                <p id="modal-desc" class="text-slate-600 leading-relaxed">Descripción...</p>
+
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <h4 class="font-bold text-sm text-slate-700 mb-2">💰 Estimación de Costos</h4>
+                    <p id="modal-cost" class="text-sm text-slate-600">$$$</p>
+                </div>
+
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <h4 class="font-bold text-sm text-slate-700 mb-2">🏗️ Área Estimada Requerida</h4>
+                    <p id="modal-area" class="text-sm text-slate-600">---</p>
+                </div>
+
+                <button onclick="closeModal()"
+                    class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors">Cerrar
+                    Ficha</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="comparison-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center modal-backdrop"
+        onclick="closeComparisonModal(event)">
+        <!-- ... existing modal content ... -->
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-0 overflow-hidden modal-content m-4 flex flex-col max-h-[90vh]"
+            onclick="event.stopPropagation()">
+            <div class="p-5 bg-slate-800 text-white flex justify-between items-center shrink-0">
+                <div class="flex items-center gap-4">
+                    <h3 class="text-lg font-bold">Comparación Directa</h3>
+                    <button onclick="printComparison()"
+                        class="text-xs bg-white/20 hover:bg-white/30 px-3 py-1 rounded transition-colors flex items-center gap-2">🖨️
+                        Imprimir</button>
+                </div>
+                <button onclick="closeComparisonModal()"
+                    class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+            </div>
+
+            <div class="p-6 overflow-y-auto bg-slate-50">
+                <div class="grid grid-cols-2 gap-8 mb-6">
+                    <select id="comp-tech-1" onchange="renderComparison()"
+                        class="w-full p-3 rounded-xl border border-slate-300 font-bold text-slate-700 shadow-sm focus:ring-2 focus:ring-blue-500 outline-none"></select>
+                    <select id="comp-tech-2" onchange="renderComparison()"
+                        class="w-full p-3 rounded-xl border border-slate-300 font-bold text-slate-700 shadow-sm focus:ring-2 focus:ring-blue-500 outline-none"></select>
+                </div>
+
+                <div id="comparison-content"
+                    class="grid grid-cols-2 gap-8 relative bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <!-- Content injected via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN DE DATOS ---
+
+        // ... (Existing JS logic remains, just updating render function to match new HTML structure if needed)
+
+        const criterios = [
+            { id: "calidad", label: "Calidad Agua", desc: "Pureza" }, // Shortened labels
+            { id: "costo", label: "Eficiencia Costos", desc: "CAPEX/OPEX" },
+            { id: "simplicidad", label: "Simplicidad", desc: "Operación" },
+            { id: "robustez", label: "Robustez", desc: "Durabilidad" },
+            { id: "energia", label: "Eficiencia Energ.", desc: "Consumo" }
+        ];
+
+        // ... (tecnologiasData remains the same) ...
+        const tecnologiasData = {
+            "convencional": {
+                nombre: "Convencional", // Shortened for dashboard
+                color: "bg-gray-500",
+                borderColor: "rgba(107, 114, 128, 1)",
+                bgColor: "rgba(107, 114, 128, 0.2)",
+                visible: true,
+                base: { calidad: 60, costo: 80, simplicidad: 70, robustez: 80, energia: 90 },
+                desc: "El 'Caballo de Batalla' de la ingeniería sanitaria. Tren de procesos: Coagulación -> Floculación -> Sedimentación -> Filtración. Diseñada para tratar millones de litros por día (MLD) tolerando picos extremos de turbidez (Cargas de Choque).",
+                costo_txt: "CAPEX Alto (Infraestructura) / OPEX Bajo por m³ (Economía de Escala).",
+                factorArea: 4.0 // m2 por L/s
+            },
+            "fimes": {
+                nombre: "FIMES",
+                color: "bg-green-600",
+                borderColor: "rgba(22, 163, 74, 1)",
+                bgColor: "rgba(22, 163, 74, 0.2)",
+                visible: true,
+                base: { calidad: 85, costo: 70, simplicidad: 95, robustez: 90, energia: 100 },
+                desc: "Método de 'Barrera Biológica'. Imita la purificación natural de los acuíferos. Utiliza arena y actividad biológica (Schmutzdecke) para eliminar patógenos sin químicos. Requiere pre-filtros de grava.",
+                costo_txt: "CAPEX Alto (Obra Civil Grande) / OPEX Muy Bajo.",
+                factorArea: 25.0 // m2 por L/s (Muy alto)
+            },
+            "compacta": {
+                nombre: "Compacta", // Shortened
+                color: "bg-orange-500",
+                borderColor: "rgba(249, 115, 22, 1)",
+                bgColor: "rgba(249, 115, 22, 0.2)",
+                visible: true,
+                base: { calidad: 80, costo: 50, simplicidad: 40, robustez: 70, energia: 60 },
+                desc: "Tecnología 'Plug & Play'. Sistemas prefabricados, modulares y transportables. Ideales para campamentos (minería/petróleo), hoteles y emergencias. Alta eficiencia en espacio reducido.",
+                costo_txt: "CAPEX Medio / OPEX Alto (Personal y Químicos).",
+                factorArea: 1.2 // m2 por L/s
+            },
+            "uf": {
+                nombre: "Ultrafiltración", // Shortened
+                color: "bg-blue-500",
+                borderColor: "rgba(59, 130, 246, 1)",
+                bgColor: "rgba(59, 130, 246, 0.2)",
+                visible: true,
+                base: { calidad: 90, costo: 60, simplicidad: 50, robustez: 60, energia: 70 },
+                desc: "Método de 'Barrera Física'. Utiliza membranas con poros de 0.01 micras. Retiene virus y bacterias físicamente, pero deja pasar las sales minerales saludables. Muy usada en industria de bebidas.",
+                costo_txt: "CAPEX Alto / OPEX Medio. Requiere reemplazo de membranas cada 3-5 años.",
+                factorArea: 1.0 // m2 por L/s
+            },
+            "ro": {
+                nombre: "Ósmosis Inv.", // Shortened
+                color: "bg-purple-600",
+                borderColor: "rgba(147, 51, 234, 1)",
+                bgColor: "rgba(147, 51, 234, 0.2)",
+                visible: true,
+                base: { calidad: 100, costo: 30, simplicidad: 20, robustez: 40, energia: 20 },
+                desc: "Método de 'Desalinización'. Aplica alta presión para forzar el paso del agua a través de membranas semipermeables, rechazando sales y contaminantes. El agua producto suele requerir remineralización.",
+                costo_txt: "CAPEX Muy Alto / OPEX Alto. Alto consumo energético.",
+                factorArea: 1.5 // m2 por L/s
+            }
+        };
+
+        // ... (State and Logic functions remain the same) ...
+        let estado = { origen: 'rio', usuario: 'rural' };
+
+        function calcularPuntajes() {
+            // ... (Same logic as before) ...
+            let resultados = JSON.parse(JSON.stringify(tecnologiasData));
+            let explicacion = "";
+            let tipTecnico = "";
+            const caudal = parseFloat(document.getElementById('caudal').value) || 0;
+
+            // 1. APLICAR MODIFICADORES POR ORIGEN
+            if (estado.origen === 'rio') {
+                resultados.uf.base.robustez -= 30;
+                resultados.ro.base.robustez -= 30;
+                resultados.convencional.base.calidad += 10;
+                resultados.compacta.base.robustez -= 10;
+                tipTecnico = "En fuentes superficiales (Ríos), la carga de sedimentos varía con la lluvia. La tecnología seleccionada debe tener capacidad de amortiguamiento o un buen pretratamiento.";
+            } else if (estado.origen === 'pozo') {
+                resultados.fimes.base.costo -= 30;
+                resultados.fimes.base.energia -= 40;
+                resultados.compacta.base.calidad += 10;
+                resultados.compacta.base.costo += 20;
+                tipTecnico = "⚠️ ALERTA DE COSTOS: Usar FIMES con agua de pozo es un error común. Elevar el agua para que luego baje por gravedad genera un doble gasto energético. Es mejor usar filtros a presión (Compactas).";
+            } else if (estado.origen === 'lluvia') {
+                resultados.ro.base.costo -= 20;
+                resultados.fimes.base.costo += 5;
+                tipTecnico = "El agua de lluvia es ácida y baja en minerales. Requiere corrección de pH y remineralización, pero no filtración compleja.";
+            } else if (estado.origen === 'mar') {
+                resultados.ro.base.calidad = 100;
+                resultados.ro.base.robustez += 20;
+                ['convencional', 'fimes', 'compacta', 'uf'].forEach(t => {
+                    resultados[t].base.calidad = 10;
+                    resultados[t].base.robustez = 10;
+                });
+                explicacion = "Para agua de mar (costas/islas), la Ósmosis Inversa es obligatoria para la desalinización.";
+                tipTecnico = "La desalinización por RO produce agua muy pura pero corrosiva. Es obligatorio un post-tratamiento con filtros de calcita.";
+                return { datos: resultados, texto: explicacion, tip: tipTecnico };
+            }
+
+            // 2. APLICAR MODIFICADORES POR USUARIO
+            if (estado.usuario === 'rural') {
+                resultados.fimes.base.costo += 20;
+                resultados.fimes.base.simplicidad += 10;
+                resultados.compacta.base.simplicidad -= 40;
+                resultados.compacta.base.costo -= 20;
+                resultados.ro.base.simplicidad -= 40;
+                explicacion = "Para comunidades rurales de montaña, la FIMES es ideal por aprovechar la gravedad y no requerir químicos.";
+                if (estado.origen === 'rio') tipTecnico += " ⚠️ IMPORTANTE: Para FIMES en ríos, es obligatorio instalar Filtros Gruesos Dinámicos (FGDi) antes.";
+            } else if (estado.usuario === 'municipal') {
+                resultados.fimes.base.costo -= 40;
+                resultados.fimes.base.simplicidad -= 20;
+                resultados.compacta.base.costo -= 20;
+                resultados.convencional.base.costo += 20;
+                resultados.convencional.base.simplicidad += 10;
+                resultados.convencional.base.robustez += 15;
+                explicacion = "Para abastecimiento municipal, la tecnología Convencional es la única que ofrece 'Economía de Escala'.";
+                tipTecnico = "🏭 REALIDAD OPERATIVA: Las plantas municipales modernas integran sistemas SCADA. El mayor reto es gestionar los lodos químicos.";
+            } else if (estado.usuario === 'residencial') {
+                resultados.compacta.base.simplicidad += 20;
+                resultados.compacta.base.costo += 20;
+                resultados.fimes.base.costo -= 30;
+                resultados.uf.base.simplicidad += 10;
+                explicacion = "Las Plantas Compactas son la solución predilecta para el sector residencial y hotelero: estéticas y modulares.";
+                tipTecnico = "En zonas residenciales, el ruido de las bombas y la estética de la planta son factores de diseño clave.";
+            } else if (estado.usuario === 'industria') {
+                resultados.ro.base.calidad += 20;
+                resultados.ro.base.costo += 30;
+                resultados.compacta.base.robustez += 10;
+                resultados.uf.base.calidad += 10;
+                explicacion = "Para la industria, las Plantas Compactas son vitales por su movilidad y rápida puesta en marcha.";
+                tipTecnico = "La industria requiere consistencia 24/7. Se suelen implementar sistemas redundantes (N+1).";
+            }
+
+            // 3. APLICAR MODIFICADORES POR CAUDAL
+            if (caudal > 0) {
+                if (caudal < 5) {
+                    resultados.convencional.base.costo -= 30;
+                    resultados.compacta.base.costo += 10;
+                    resultados.fimes.base.costo += 10;
+                    if (!explicacion.includes("caudales")) explicacion += " Para caudales bajos (<5 L/s), las soluciones modulares o FIMES son más rentables.";
+                } else if (caudal > 30) {
+                    resultados.fimes.base.costo -= 40;
+                    resultados.fimes.base.simplicidad -= 20;
+                    resultados.compacta.base.costo -= 20;
+                    resultados.convencional.base.costo += 25;
+                    if (!explicacion.includes("caudales")) explicacion += " Con caudales altos (>30 L/s), la planta Convencional maximiza su eficiencia económica.";
+                }
+            }
+
+            // Normalizar
+            Object.keys(resultados).forEach(key => {
+                Object.keys(resultados[key].base).forEach(crit => {
+                    let val = resultados[key].base[crit];
+                    if (val > 100) val = 100;
+                    if (val < 5) val = 5;
+                    resultados[key].base[crit] = val;
+                });
+            });
+
+            return { datos: resultados, texto: explicacion, tip: tipTecnico };
+        }
+
+        // --- INTERFAZ DE USUARIO ---
+
+        function setScenario(tipo, valor) {
+            estado[tipo] = valor;
+            document.querySelectorAll(`[onclick^="setScenario('${tipo}'"]`).forEach(btn => {
+                btn.classList.remove('active', 'ring-2', 'ring-blue-500', 'bg-blue-50');
+            });
+            const activeBtn = document.getElementById(`btn-${valor}`);
+            activeBtn.classList.add('active', 'ring-2', 'ring-blue-500', 'bg-blue-50');
+            render();
+        }
+
+        function toggleTech(key) {
+            tecnologiasData[key].visible = !tecnologiasData[key].visible;
+            // render(); // Se ejecuta manualmente
+
+            // Actualización visual inmediata del botón (sin recalcular todo)
+            const btn = document.querySelector(`button[onclick="toggleTech('${key}')"]`);
+            if (btn) {
+                const baseClass = "tech-toggle px-2 py-1 rounded text-[10px] font-bold text-slate-600 border border-slate-200 shadow-sm flex items-center gap-1 transition-all";
+                btn.className = tecnologiasData[key].visible
+                    ? `${baseClass} active ring-1 ring-blue-400 bg-blue-50`
+                    : `${baseClass} opacity-60 grayscale`;
+            }
+        }
+
+        function getBarColor(valor) {
+            if (valor >= 80) return 'bg-emerald-500';
+            if (valor >= 50) return 'bg-amber-400';
+            return 'bg-rose-500';
+        }
+
+        // ... (Export, Modal, Print functions remain the same) ...
+        function exportarDashboard() {
+            const element = document.getElementById('dashboard-container');
+            html2canvas(element, { scale: 2 }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'HydroStack-Analisis.png';
+                link.href = canvas.toDataURL();
+                link.click();
+            });
+        }
+
+        function openModal(key) {
+            const tech = tecnologiasData[key];
+            const modal = document.getElementById('tech-modal');
+            document.getElementById('modal-title').innerText = tech.nombre;
+            document.getElementById('modal-header').className = `p-6 text-white ${tech.color.replace('bg-', 'bg-')}`;
+            document.getElementById('modal-desc').innerText = tech.desc;
+            document.getElementById('modal-cost').innerText = tech.costo_txt;
+            const caudal = parseFloat(document.getElementById('caudal').value) || 0;
+            const areaEstimada = (caudal * tech.factorArea).toFixed(1);
+            document.getElementById('modal-area').innerHTML = `<span class="text-2xl font-black text-slate-800">${areaEstimada} m²</span><span class="text-xs text-slate-500 block mt-1">(Estimado para ${caudal} L/s)</span>`;
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.add('modal-open'), 10);
+        }
+
+        function closeModal(e) {
+            if (e && e.target !== e.currentTarget) return;
+            const modal = document.getElementById('tech-modal');
+            modal.classList.remove('modal-open');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function openComparisonModal() {
+            const modal = document.getElementById('comparison-modal');
+            const sel1 = document.getElementById('comp-tech-1');
+            const sel2 = document.getElementById('comp-tech-2');
+            if (sel1.options.length === 0) {
+                Object.keys(tecnologiasData).forEach(key => {
+                    const opt1 = new Option(tecnologiasData[key].nombre, key);
+                    const opt2 = new Option(tecnologiasData[key].nombre, key);
+                    sel1.add(opt1);
+                    sel2.add(opt2);
+                });
+                sel1.selectedIndex = 0;
+                sel2.selectedIndex = 1;
+            }
+            renderComparison();
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.add('modal-open'), 10);
+        }
+
+        function closeComparisonModal(e) {
+            if (e && e.target !== e.currentTarget) return;
+            const modal = document.getElementById('comparison-modal');
+            modal.classList.remove('modal-open');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function printComparison() {
+            const content = document.getElementById('comparison-content').innerHTML;
+            const tech1Name = document.getElementById('comp-tech-1').options[document.getElementById('comp-tech-1').selectedIndex].text;
+            const tech2Name = document.getElementById('comp-tech-2').options[document.getElementById('comp-tech-2').selectedIndex].text;
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`<html><head><title>Comparación: ${tech1Name} vs ${tech2Name}</title><script src="https://cdn.tailwindcss.com"><\/script><style>body { font-family: sans-serif; padding: 40px; -webkit-print-color-adjust: exact; } .progress-bar-bg { background-color: #e5e7eb; border-radius: 9999px; height: 8px; width: 100%; overflow: hidden; } .progress-bar-fill { height: 100%; border-radius: 9999px; }</style></head><body><h1 class="text-2xl font-bold mb-6 text-center text-slate-800">Comparación: ${tech1Name} vs ${tech2Name}</h1><div class="grid grid-cols-2 gap-8 relative border border-slate-200 rounded-xl p-6">${content}</div><script>setTimeout(() => { window.print(); window.close(); }, 800);<\/script></body></html>`);
+            printWindow.document.close();
+        }
+
+        function resetDashboard() {
+            // Animación de salida
+            const container = document.getElementById('dashboard-container');
+            container.classList.add('animate-reset');
+            setTimeout(() => container.classList.remove('animate-reset'), 500);
+
+            // Resetear valores
+            estado = { origen: 'rio', usuario: 'rural' };
+            document.getElementById('caudal').value = 10;
+            Object.keys(tecnologiasData).forEach(key => tecnologiasData[key].visible = true);
+
+            // Resetear UI de botones
+            document.querySelectorAll('.btn-select').forEach(btn => btn.classList.remove('active', 'ring-2', 'ring-blue-500', 'bg-blue-50'));
+            document.getElementById('btn-rio').classList.add('active', 'ring-2', 'ring-blue-500', 'bg-blue-50');
+            document.getElementById('btn-rural').classList.add('active', 'ring-2', 'ring-blue-500', 'bg-blue-50');
+
+            // Renderizar
+            render();
+        }
+
+        function renderComparison() {
+            const key1 = document.getElementById('comp-tech-1').value;
+            const key2 = document.getElementById('comp-tech-2').value;
+            const { datos } = calcularPuntajes();
+            const caudal = parseFloat(document.getElementById('caudal').value) || 0;
+            const container = document.getElementById('comparison-content');
+            const tech1 = datos[key1];
+            const tech2 = datos[key2];
+
+            const generateCol = (tech, opponent) => {
+                const area = (caudal * tech.factorArea).toFixed(1);
+                let statsHtml = criterios.map(c => {
+                    const val = tech.base[c.id];
+                    const opponentVal = opponent.base[c.id];
+                    const color = getBarColor(val);
+                    let rowClass = "mb-2 p-2 rounded-lg transition-colors border border-transparent";
+                    let scoreClass = "font-bold";
+                    let icon = "";
+                    if (val > opponentVal) {
+                        rowClass = "mb-2 p-2 rounded-lg transition-colors bg-green-50 border-green-200 shadow-sm";
+                        scoreClass = "font-bold text-green-700";
+                        icon = "👑";
+                    }
+                    return `<div class="${rowClass}"><div class="flex justify-between text-xs mb-1"><span class="text-slate-600">${c.label}</span><span class="${scoreClass}">${val}% ${icon}</span></div><div class="progress-bar-bg"><div class="progress-bar-fill ${color}" style="width: ${val}%"></div></div></div>`;
+                }).join('');
+                return `<div class="space-y-4"><div class="text-sm text-slate-500 font-bold uppercase tracking-wider">${tech.costo_txt.split('/')[0]}</div><p class="text-sm text-slate-600">${tech.desc}</p><div class="bg-slate-50 p-3 rounded-lg border border-slate-100"><div class="text-xs text-slate-400 uppercase font-bold">Área Req.</div><div class="text-xl font-black text-slate-700">${area} m²</div></div><div class="mt-4 pt-4 border-t border-slate-100">${statsHtml}</div></div>`;
+            };
+
+            let chartHtml = `<div class="col-span-2 mt-6 pt-6 border-t border-slate-100"><h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-6 text-center">Visualización de Diferencias</h4><div class="flex justify-around items-end h-32 px-4 gap-4">`;
+            criterios.forEach(c => {
+                const val1 = tech1.base[c.id];
+                const val2 = tech2.base[c.id];
+                chartHtml += `<div class="flex flex-col items-center gap-2 w-full group cursor-default"><div class="flex items-end gap-1 h-24 w-full justify-center"><div class="w-3 md:w-5 rounded-t-sm transition-all duration-500 relative ${tech1.color} opacity-80 group-hover:opacity-100" style="height: ${val1}%"></div><div class="w-3 md:w-5 rounded-t-sm transition-all duration-500 relative ${tech2.color} opacity-80 group-hover:opacity-100" style="height: ${val2}%"></div></div><div class="text-[9px] uppercase font-bold text-slate-400 text-center truncate w-full">${c.label.split(' ')[0]}</div></div>`;
+            });
+            chartHtml += `</div><div class="flex justify-center gap-6 mt-4 text-xs font-bold"><div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full ${tech1.color}"></div>${tech1.nombre}</div><div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full ${tech2.color}"></div>${tech2.nombre}</div></div></div>`;
+
+            container.innerHTML = `<div class="col-span-2 grid grid-cols-2 gap-8 relative">${generateCol(tech1, tech2)}<div class="absolute inset-y-0 left-1/2 w-px bg-slate-100 -ml-px"></div>${generateCol(tech2, tech1)}</div>${chartHtml}`;
+        }
+
+        let lastVisibleKeysStr = "";
+
+        function animateNumber(element, start, end, duration) {
+            if (start === end) return;
+            if (element.dataset.animId) cancelAnimationFrame(Number(element.dataset.animId));
+
+            const startTime = performance.now();
+            const step = (now) => {
+                const progress = Math.min((now - startTime) / duration, 1);
+                const ease = 1 - Math.pow(1 - progress, 3);
+                const val = Math.round(start + (end - start) * ease);
+                element.innerText = val;
+                if (progress < 1) element.dataset.animId = requestAnimationFrame(step);
+                else delete element.dataset.animId;
+            };
+            element.dataset.animId = requestAnimationFrame(step);
+        }
+
+        function render() {
+            const { datos, texto, tip } = calcularPuntajes();
+
+            // 1. Renderizar Toggles
+            const toggleContainer = document.getElementById('tech-toggles');
+            toggleContainer.innerHTML = "";
+            Object.keys(datos).forEach(key => {
+                const tech = datos[key];
+                const activeClass = tech.visible ? 'active ring-1 ring-blue-400 bg-blue-50' : 'opacity-60 grayscale';
+                toggleContainer.innerHTML += `
+            <button onclick="toggleTech('${key}')" 
+                class="tech-toggle ${activeClass} px-2 py-1 rounded text-[10px] font-bold text-slate-600 border border-slate-200 shadow-sm flex items-center gap-1 transition-all">
+                <div class="w-2 h-2 rounded-full ${tech.color}"></div> ${tech.nombre}
+            </button>
+        `;
+            });
+
+            // 2. Renderizar Tabla
+            const thead = document.getElementById('header-row');
+            const tbody = document.getElementById('cuerpo-tabla');
+            const visibleKeys = Object.keys(datos).filter(k => datos[k].visible);
+            const visibleKeysStr = JSON.stringify(visibleKeys);
+
+            // Reconstruir estructura solo si cambian las columnas
+            if (visibleKeysStr !== lastVisibleKeysStr) {
+                lastVisibleKeysStr = visibleKeysStr;
+
+                while (thead.children.length > 1) thead.removeChild(thead.lastChild);
+                tbody.innerHTML = "";
+
+                visibleKeys.forEach(key => {
+                    const th = document.createElement('th');
+                    th.className = "p-2 text-center text-slate-600 font-bold bg-slate-50 align-bottom";
+                    th.innerHTML = `<button onclick="openModal('${key}')" class="hover:text-blue-600 transition-colors flex flex-col items-center justify-center gap-1 w-full"><span class="text-[10px] uppercase tracking-wider">${datos[key].nombre}</span><span class="text-[10px] opacity-50">ℹ️</span></button>`;
+                    thead.appendChild(th);
+                });
+
+                criterios.forEach((crit, index) => {
+                    let tr = document.createElement('tr');
+                    tr.className = "hover:bg-blue-50/50 transition-colors animate-row group";
+                    tr.style.animationDelay = `${index * 0.05}s`;
+                    let tdTitle = `<td class="p-3 border-b border-slate-50"><div class="font-bold text-slate-700 text-xs">${crit.label}</div></td>`;
+                    tr.innerHTML = tdTitle;
+                    visibleKeys.forEach(key => {
+                        tr.innerHTML += `<td class="p-3 border-b border-slate-50 align-middle"><div class="flex items-center gap-2"><div class="progress-bar-bg h-1.5"><div class="progress-bar-fill bg-gray-200" style="width: 0%" id="bar-${key}-${crit.id}"></div></div><span class="text-[10px] font-bold w-6 text-right opacity-60 group-hover:opacity-100" id="val-${key}-${crit.id}">0</span></div></td>`;
+                    });
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // Actualizar valores con animación
+            visibleKeys.forEach(key => {
+                criterios.forEach(crit => {
+                    const valor = datos[key].base[crit.id];
+                    const color = getBarColor(valor);
+                    const bar = document.getElementById(`bar-${key}-${crit.id}`);
+                    const valEl = document.getElementById(`val-${key}-${crit.id}`);
+                    if (bar) { bar.style.width = `${valor}%`; bar.className = `progress-bar-fill ${color}`; }
+                    if (valEl) animateNumber(valEl, parseInt(valEl.innerText), valor, 600);
+                });
+            });
+
+            // 3. Calcular Recomendación
+            let mejorTech = "";
+            let maxScore = -1;
+            visibleKeys.forEach(key => {
+                const scores = Object.values(datos[key].base);
+                const promedio = scores.reduce((a, b) => a + b, 0) / scores.length;
+                if (promedio > maxScore) { maxScore = promedio; mejorTech = datos[key].nombre; }
+            });
+
+            document.getElementById('tech-nombre').innerText = mejorTech || "---";
+            document.getElementById('tech-reason').innerText = texto || "Completa la configuración...";
+
+            const globalScoreEl = document.getElementById('global-score');
+            animateNumber(globalScoreEl, parseInt(globalScoreEl.innerText), Math.round(maxScore), 800);
+
+            document.getElementById('expert-tip-text').innerText = tip || "Selecciona un escenario...";
+
+            const banner = document.getElementById('banner-recomendacion');
+            if (maxScore > 85) {
+                banner.className = "col-span-1 bg-green-50 p-4 rounded-xl border border-green-200 shadow-sm flex flex-col justify-center relative overflow-hidden group";
+                document.getElementById('icon-rec').innerText = "🏆";
+                document.getElementById('icon-rec').className = "bg-green-100 p-3 rounded-full text-2xl";
+            } else {
+                banner.className = "col-span-1 bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-center relative overflow-hidden group";
+                document.getElementById('icon-rec').innerText = "💡";
+                document.getElementById('icon-rec').className = "bg-blue-50 p-3 rounded-full text-2xl";
+            }
+        }
+
+        // Inicializar
+        setScenario('origen', 'rio');
+        setScenario('usuario', 'rural');
+        render(); // Render inicial
+    </script>
+
+</body>
+
+</html>
